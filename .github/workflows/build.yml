@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p lib
           if [ -f "main.dart" ]; then mv main.dart lib/main.dart; fi
-          flutter create .
+          flutter create --project-name ai_motion_studio .
           flutter pub get
 
       - name: Build Release APK
@@ -36,4 +36,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-motion-studio-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.
