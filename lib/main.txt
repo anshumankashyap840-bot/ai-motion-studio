@@ -1,0 +1,462 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+void main() => runApp(const MotionStudioApp());
+
+const bg = Color(0xFF090B12);
+const panel = Color(0xFF151927);
+const accent = Color(0xFF8B5CF6);
+const cyan = Color(0xFF35D5E8);
+
+class MotionStudioApp extends StatelessWidget {
+  const MotionStudioApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'AI Motion Studio',
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: bg,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: accent,
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
+      home: const EditorHome(),
+    );
+  }
+}
+
+class EditorHome extends StatefulWidget {
+  const EditorHome({super.key});
+
+  @override
+  State<EditorHome> createState() => _EditorHomeState();
+}
+
+class _EditorHomeState extends State<EditorHome> {
+  VideoPlayerController? _video;
+  bool _loading = false;
+  String _selectedTool = 'Trim';
+  double _manualPosition = 0;
+
+  final tools = const [
+    _ToolData('Trim', Icons.content_cut_rounded),
+    _ToolData('Tracking', Icons.center_focus_strong_rounded),
+    _ToolData('Effects', Icons.auto_awesome_rounded),
+    _ToolData('Speed', Icons.speed_rounded),
+    _ToolData('Color', Icons.palette_outlined),
+    _ToolData('Layers', Icons.layers_outlined),
+    _ToolData('AI Enhance', Icons.hd_rounded),
+    _ToolData('Audio', Icons.graphic_eq_rounded),
+  ];
+
+  Future<void> _importVideo() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.video,
+      allowMultiple: false,
+    );
+    if (result == null || result.files.single.path == null) return;
+
+    setState(() => _loading = true);
+    await _video?.dispose();
+
+    final controller = VideoPlayerController.file(
+      File(result.files.single.path!),
+    );
+    try {
+      await controller.initialize();
+      controller.addListener(() {
+        if (mounted) setState(() {});
+      });
+      setState(() {
+        _video = controller;
+        _loading = false;
+        _manualPosition = 0;
+      });
+    } catch (_) {
+      await controller.dispose();
+      setState(() => _loading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open this video format.')),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _video?.dispose();
+    super.dispose();
+  }
+
+  String _time(Duration d) {
+    final mm = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final ss = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mm:$ss';
+  }
+
+  void _showToolInfo(String name) {
+    final descriptions = {
+      'Tracking': 'AI tracking workspace: face, object and motion tracking controls are planned for the next engine milestone.',
+      'Effects': 'Browse cinematic looks, glow, blur, transitions and motion presets.',
+      'Speed': 'Speed ramping and slow-motion controls will be connected to the render engine.',
+      'Color': 'Adjust exposure, contrast, saturation, temperature and cinematic color looks.',
+      'Layers': 'Layer-based editing workspace for video, text, overlays and effects.',
+      'AI Enhance': 'AI upscaling and restoration workspace. True 4K/8K enhancement requires a compatible AI model and capable hardware.',
+      'Audio': 'Add music, voiceover and sound effects, then sync edits to the beat.',
+      'Trim': 'Import a video and use the preview controls and timeline below.',
+    };
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: panel,
+      showDragHandle: true,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 8, 22, 30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Text(descriptions[name] ?? 'Editing tool'),
+            const SizedBox(height: 18),
+            const Text('This starter build provides the interface. The full AI processing and export pipeline is a subsequent development step.',
+                style: TextStyle(color: Colors.white60, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _video;
+    final initialized = controller?.value.isInitialized ?? false;
+    final duration = initialized ? controller!.value.duration : Duration.zero;
+    final position = initialized ? controller!.value.position : Duration.zero;
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: bg,
+        titleSpacing: 18,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('AI MOTION STUDIO', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+            Text('CREATE WITHOUT LIMITS', style: TextStyle(fontSize: 9, color: Colors.white54, letterSpacing: 2)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Export settings',
+            onPressed: () => _exportSheet(context),
+            icon: const Icon(Icons.ios_share_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              flex: 6,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF03050A),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (initialized)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: AspectRatio(
+                            aspectRatio: controller!.value.aspectRatio,
+                            child: VideoPlayer(controller),
+                          ),
+                        )
+                      else
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              height: 76,
+                              width: 76,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(24),
+                                gradient: const LinearGradient(colors: [accent, cyan]),
+                              ),
+                              child: const Icon(Icons.movie_creation_outlined, size: 38, color: Colors.white),
+                            ),
+                            const SizedBox(height: 18),
+                            const Text('Your creative canvas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 6),
+                            const Text('Import a video to start editing', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: _loading ? null : _importVideo,
+                              icon: const Icon(Icons.add),
+                              label: Text(_loading ? 'Opening video...' : 'Import video'),
+                            ),
+                          ],
+                        ),
+                      if (initialized)
+                        Positioned(
+                          bottom: 12,
+                          child: Row(
+                            children: [
+                              _roundButton(
+                                controller!.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                () => setState(() => controller.value.isPlaying ? controller.pause() : controller.play()),
+                              ),
+                              const SizedBox(width: 12),
+                              Text('${_time(position)} / ${_time(duration)}',
+                                  style: const TextStyle(fontSize: 11, fontFeatures: [])),
+                              const SizedBox(width: 12),
+                              _roundButton(Icons.folder_open_rounded, _importVideo),
+                            ],
+                          ),
+                        ),
+                      if (initialized)
+                        Positioned(
+                          top: 12,
+                          left: 12,
+                          child: _tag('PREVIEW'),
+                        ),
+                      if (initialized)
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: _tag('ORIGINAL'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Text('EDIT TOOLS', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.5, color: Colors.white70)),
+                  const Spacer(),
+                  Text('PROJECT • 30 FPS', style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(.4))),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 100,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                scrollDirection: Axis.horizontal,
+                itemCount: tools.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 9),
+                itemBuilder: (context, index) {
+                  final tool = tools[index];
+                  final selected = _selectedTool == tool.name;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => _selectedTool = tool.name);
+                      _showToolInfo(tool.name);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: 76,
+                      decoration: BoxDecoration(
+                        color: selected ? accent.withOpacity(.22) : panel,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: selected ? accent : Colors.white10),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(tool.icon, color: selected ? const Color(0xFFC4B5FD) : Colors.white70, size: 23),
+                          const SizedBox(height: 8),
+                          Text(tool.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Container(
+              height: 1,
+              color: Colors.white10,
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            Expanded(
+              flex: 3,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text('TIMELINE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+                        const Spacer(),
+                        Text(initialized ? _time(duration) : '00:00', style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.tune_rounded, size: 17, color: Colors.white54),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.videocam_outlined, size: 15, color: cyan),
+                                const SizedBox(width: 7),
+                                const Text('VIDEO 1', style: TextStyle(fontSize: 9, color: Colors.white70)),
+                                const Spacer(),
+                                Text(initialized ? 'CLIP LOADED' : 'NO CLIP', style: const TextStyle(fontSize: 8, color: Colors.white38)),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: initialized
+                                    ? () => controller!.seekTo(Duration(seconds: (duration.inSeconds * .5).round()))
+                                    : _importVideo,
+                                child: Container(
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    gradient: const LinearGradient(colors: [Color(0xFF34305A), Color(0xFF17414D)]),
+                                  ),
+                                  child: Stack(
+                                    children: [
+                                      if (initialized)
+                                        Center(child: Text('VIDEO CLIP  •  ${_time(position)}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)))
+                                      else
+                                        const Center(child: Text('＋  Import media to populate timeline', style: TextStyle(fontSize: 10, color: Colors.white70))),
+                                      Positioned(left: 0, top: 0, bottom: 0, child: Container(width: 2, color: cyan)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: const [
+                                Icon(Icons.music_note_rounded, size: 14, color: Color(0xFFFFC46B)),
+                                SizedBox(width: 7),
+                                Text('AUDIO TRACK', style: TextStyle(fontSize: 9, color: Colors.white54)),
+                                Spacer(),
+                                Text('＋ ADD', style: TextStyle(fontSize: 9, color: Colors.white54)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _importVideo,
+                      icon: const Icon(Icons.add_to_photos_outlined, size: 17),
+                      label: const Text('Add media'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: accent),
+                      onPressed: () => _exportSheet(context),
+                      icon: const Icon(Icons.file_upload_outlined, size: 17),
+                      label: const Text('Export'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _roundButton(IconData icon, VoidCallback onTap) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(30),
+    child: Container(
+      height: 34,
+      width: 34,
+      decoration: BoxDecoration(color: Colors.black.withOpacity(.65), shape: BoxShape.circle, border: Border.all(color: Colors.white24)),
+      child: Icon(icon, size: 19),
+    ),
+  );
+
+  Widget _tag(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
+    child: Text(text, style: const TextStyle(fontSize: 8, letterSpacing: 1.2, fontWeight: FontWeight.bold)),
+  );
+
+  void _exportSheet(BuildContext context) {
+    String resolution = '4K';
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: panel,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Export settings', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Choose a target resolution for your future render pipeline.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                children: ['1080p', '2K', '4K', '8K'].map((value) => ChoiceChip(
+                  label: Text(value),
+                  selected: resolution == value,
+                  onSelected: (_) => setSheetState(() => resolution = value),
+                )).toList(),
+              ),
+              const SizedBox(height: 12),
+              Text('Selected: $resolution', style: const TextStyle(color: cyan, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('Export rendering is not implemented in this starter build. Selecting 4K/8K does not itself upscale or add detail to the source video.',
+                  style: TextStyle(fontSize: 11, color: Colors.white54)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolData {
+  final String name;
+  final IconData icon;
+  const _ToolData(this.name, this.icon);
+}
